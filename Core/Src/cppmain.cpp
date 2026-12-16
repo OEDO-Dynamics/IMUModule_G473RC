@@ -2,6 +2,7 @@
 #include "imu_module/fpu_dsp_test.hpp"
 #include "imu_module/unit_test.hpp"
 #include "imu_module/calibration_func.hpp"
+#include "imu_module/can_out.hpp"
 #include "main.h"
 
 void all_tests() {
@@ -66,6 +67,8 @@ extern "C" void cppmain() {
     auto &imu_fusion = Peripherals::get_instance().imu_fusion;
     auto &main_ticker = Peripherals::get_instance().main_ticker;
 
+    can_out::begin();
+    HAL_Delay(20); // LSM6DSR は電源投入後 10ms (最大) は内部の初期化中で、レジスタに書けない
     imu_fusion.begin();
 
     uint8_t tx_buf[12] = {0};
@@ -73,11 +76,29 @@ extern "C" void cppmain() {
 
     Vector3f latest_gyro_data, latest_acc_data;
 
+    // CAN へは 100Hz (OpenIMU 335RI の既定と同じ)。2kHz の融合結果を 20 回分 (10ms) 平均して送る
+    Vector3f gyro_sum = Vector3f::Zero(), acc_sum = Vector3f::Zero();
+    uint32_t sum_count = 0;
+    uint32_t settle_ticks = 400; // 起動後 200ms はジャイロの立ち上がりで値が暴れるので CAN に出さない
+
     // IMU data update
     main_ticker.attach([&]() {
         imu_fusion.update();
         latest_gyro_data = imu_fusion.get_gyro_fusion();
         latest_acc_data = imu_fusion.get_acc_fusion();
+
+        if (settle_ticks > 0) {
+            settle_ticks--;
+            return;
+        }
+        gyro_sum += latest_gyro_data;
+        acc_sum += latest_acc_data;
+        if (++sum_count == 20) {
+            can_out::send_imu(gyro_sum / sum_count, acc_sum / sum_count);
+            gyro_sum.setZero();
+            acc_sum.setZero();
+            sum_count = 0;
+        }
     });
 
     // SPI buffer update & start next transfer on DMA complete

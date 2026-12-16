@@ -25,7 +25,6 @@ public:
         imu_array_.enable_gyro();
     }
 
-    stmbed::DigitalOut debug_pa8{stmbed::PA8};
 
     bool update() {
         // 174us
@@ -121,6 +120,7 @@ public:
 
     std::array<Vector3f, NUM_SENSOR> &fusion_gyro_weights() { return fusion_gyro_weights_; }
     std::array<Vector3f, NUM_SENSOR> &fusion_acc_weights() { return fusion_acc_weights_; }
+
     // std::pow は 1 回約 5us かかり、外れ値の軸が多いと 2kHz の割り込みが周期を超えてメインループが止まる。
     // beta は整数として乗算で求める (小数部は切り捨て)
     static float pow_int(float x, float beta) {
@@ -128,7 +128,6 @@ public:
         for (int n = beta; n > 0; n--) y *= x;
         return y;
     }
-
 
     Vector3f rotate_vec_i(size_t &i, const Vector3f &v) {
         if (i < 16) {
