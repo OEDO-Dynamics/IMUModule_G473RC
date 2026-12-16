@@ -92,7 +92,7 @@ public:
             for (size_t ax = 0; ax < 3; ax++) {
                 acc_diff[ax] = abs(acc_diff[ax]);
                 if (fusion_acc_delta_ < acc_diff[ax]) {
-                    fusion_acc_weights_[i][ax] = std::pow(fusion_acc_delta_ / acc_diff[ax], fusion_acc_beta_);
+                    fusion_acc_weights_[i][ax] = pow_int(fusion_acc_delta_ / acc_diff[ax], fusion_acc_beta_);
                 } else {
                     fusion_acc_weights_[i][ax] = 1;
                 }
@@ -103,7 +103,7 @@ public:
             for (size_t ax = 0; ax < 3; ax++) {
                 gyro_diff[ax] = abs(gyro_diff[ax]);
                 if (fusion_gyro_delta_ < gyro_diff[ax]) {
-                    fusion_gyro_weights_[i][ax] = std::pow(fusion_gyro_delta_ / gyro_diff[ax], fusion_gyro_beta_);
+                    fusion_gyro_weights_[i][ax] = pow_int(fusion_gyro_delta_ / gyro_diff[ax], fusion_gyro_beta_);
                 } else {
                     fusion_gyro_weights_[i][ax] = 1;
                 }
@@ -121,6 +121,14 @@ public:
 
     std::array<Vector3f, NUM_SENSOR> &fusion_gyro_weights() { return fusion_gyro_weights_; }
     std::array<Vector3f, NUM_SENSOR> &fusion_acc_weights() { return fusion_acc_weights_; }
+    // std::pow は 1 回約 5us かかり、外れ値の軸が多いと 2kHz の割り込みが周期を超えてメインループが止まる。
+    // beta は整数として乗算で求める (小数部は切り捨て)
+    static float pow_int(float x, float beta) {
+        float y = 1;
+        for (int n = beta; n > 0; n--) y *= x;
+        return y;
+    }
+
 
     Vector3f rotate_vec_i(size_t &i, const Vector3f &v) {
         if (i < 16) {
